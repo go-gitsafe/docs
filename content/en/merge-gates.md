@@ -64,6 +64,40 @@ way through.
 The full rules are in the
 [`gitsafe` README](https://github.com/go-gitsafe/gitsafe#the-release-gate-a-go-change-in-a-tagged-module-is-merged-with-a-tag-or-not-at-all).
 
+## The review gate
+
+Green checks measure correctness, never whether anyone other than the author
+looked at the change. Since **v0.81.0**, `ghmerge` and `ghrelease` refuse to
+merge or tag without review evidence, and the default fails closed:
+
+- `--review <url>` names a review or a comment of **this** pull request
+  (`#pullrequestreview-ID`, `#issuecomment-ID` or `#discussion_rID`). It counts
+  when its body holds the pull request's full 40-character head SHA, as GitHub
+  reports it, and a line that is exactly `Verdict: MERGE`, `Verdict: MERGE-OK`,
+  `Verdict: SOUND` or `Verdict: APPROVE`. Prose is never read for a verdict, a
+  blocking verdict (`DEFECT`, `BLOCK`) refuses, and a review whose state is not
+  `APPROVED` or `COMMENTED` is not evidence.
+- The reviewer must differ from the pull request's opener and from the author
+  and committer of **every** commit of the pull request. A commit with no
+  GitHub login cannot be shown to differ.
+- When the reviewer cannot be shown to differ (all fleet sessions, AI reviewers
+  included, post under one account), a line `Reviewed-by: <N> agent(s),
+  <model(s)>` turns the refusal into a stamped pass: the merge is announced on
+  the pull request as made *WITHOUT independent review*, an attestation and not
+  proof of identity.
+- `--no-review "<why>"` merges anyway; the reason is posted as a comment on the
+  pull request. There is no default and an empty reason is refused.
+- A review that cannot be read is **UNREAD**: exit status 5, never a pass.
+
+**Threat model.** The gate guards against unreviewed merges and releases by
+honest-but-forgetful sessions. It does not guard against a holder of write
+access who forges identities: git identities are forgeable, the API reports no
+pusher, and whoever can forge them can already merge through the API without
+`ghmerge`.
+
+The full rules are in the
+[`gitsafe` README](https://github.com/go-gitsafe/gitsafe#readme).
+
 ## The issues gate
 
 A pull request must not land while an issue it mentions is left silently open.
