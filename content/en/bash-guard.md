@@ -24,6 +24,22 @@ status in a file is refused with the program that reports that status honestly.
 A guard that only forbids teaches nothing and gets worked around. One that
 names the replacement moves the work onto the tool that cannot get it wrong.
 
+### The advice has a cost, so it is measured
+
+Since **v0.84.0** a refusal names the *corrected command*, not just the
+program, and `guardscan refusals` measures what a refusal really costs. Over
+168 hours of transcripts it counted 14092 refused Bash calls, 2589 of them
+followed by another refusal. The largest rule, the pipeline (4945 refusals,
+1144 retried), had advised `cmd > /tmp/out.txt 2>&1` and then "read it": `/tmp`
+is refused by the volatile-directory rule, and "then read it" on the same line is
+refused by the read-back rule. The advice produced the next refusal.
+
+Now `x | head -N` or `x | tail -N` gets the exact `brief -n N [--head] -- x`
+line, any other pipeline is told to write to a durable file and read it on the
+**next** call, and the read-back refusal prints a corrected line that is itself
+asserted not to be refused. No rule was relaxed: only messages changed. A
+transcript root that cannot be read is an error, never "no refusals".
+
 ## An escape where the form is sometimes right
 
 Most rules carry one, as a single variable in front of one command:
