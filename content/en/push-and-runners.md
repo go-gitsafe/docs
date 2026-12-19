@@ -43,25 +43,48 @@ An id passes when it reads as **published**, by any of these:
   refused.
 - **A repository cited by its advisory URL** (since **v0.93.0**). When the
   pushed text cites the advisory as
-  `https://github.com/<owner>/<repo>/security/advisories/GHSA-…`, the guard
-  asks that repository for the advisory, so an advisory published in another
-  organisation can be cited.
+  `https://github.com/<owner>/<repo>/security/advisories/GHSA-…`, then, after
+  the same clean 404 from the global database, the guard asks that repository
+  for the advisory, and it counts when the answer has a `published_at`. So an
+  advisory published in another organisation can be cited.
 
-Since **v0.94.1**, a repository or organisation answer counts only when
-`published_at` is set (the state alone is not enough), and a single-advisory
-answer must name the id that was asked for.
+Since **v0.94.1**, the answers of the pushed repository and of the
+organisation count only when `published_at` is set, as a cited repository's
+already did (the state alone is not enough). The answer of the pushed
+repository or of a cited repository must also name the id that was asked for.
+The global database lookup checks only the status.
 
-An answer the guard cannot read is a refusal, not a pass: a 401, 403 or 404, a
+An answer the guard cannot read never counts as published: a 401, 403 or 404, a
 rate limit, a timeout, a body over 8 MiB, an unreadable body, or the 30-second
-deadline or the 10-request bound being reached. A draft advisory looks like a
-404 to this check, so it is refused too. A bare id with no URL is judged only
-against the pushed repository, the global database and the organisation.
+deadline or the 10-request bound being reached. The guard then goes on to the
+next source, and the push is refused if no source shows the id as published. A
+draft advisory looks like a 404 to this check, so it is refused too. A bare id
+with no URL is judged only against the pushed repository, the global database
+and the organisation.
 
-When the push is refused, the message lists the commit and the place for each
-id, never the id itself. Reword the text so it does not carry the id, or publish
-the advisory first and push again. The refusal also prints the single-command
-override that the project README documents; use it only when the id is
-deliberately in the push.
+Three other cases are refused: more than 20 distinct ids in one push, a
+repository whose visibility cannot be read (it is treated as public), and a
+GitHub remote whose path does not read as `owner/repo`. A remote reached
+through an ssh-config alias that is not spelled `github.com-…` cannot be told
+from another host, so that push is not judged at all.
+
+### When a push is refused
+
+The message lists the commit and the place for each id (for a file, a line of
+the commit's diff), never the id itself. There are three ways out:
+
+- **Take the id out of every commit of the push.** Amend the commit, or rebase
+  if it is an older one, then push again. A new commit that removes the id is
+  not enough: the commit that introduced it is pushed too, so the same refusal
+  comes back. It is not a false alarm, even though the id is no longer in your
+  files. The override would publish the id, still in the history.
+- **Publish the advisory first**, then push again.
+- **Cite the advisory by its full URL** when it is already published in another
+  organisation: `https://github.com/<owner>/<repo>/security/advisories/GHSA-…`.
+  It passes when that repository answers with the id and a `published_at`.
+
+The refusal also prints the single-command override that the project README
+documents; use it only when the id is deliberately in the push.
 
 ## Removing an offline runner through the API
 
