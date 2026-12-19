@@ -29,49 +29,50 @@ leak it. The guard reads the commits the remote does not hold yet, in their
 messages, diffs, tags, trees, paths and ref names (deleted refs too). A push to
 a private repository is not judged.
 
-An id passes when it reads as **published**, by any of these:
+An id passes when it reads as **published**, by any of these, asked in this
+order:
 
 - **The pushed repository's own advisory.** `GET /repos/{owner}/{repo}/security-advisories/{id}`
   answers with that id and a `published_at` that is set.
 - **GitHub's global advisory database.** It holds the id (`GET /advisories/{id}`
-  answers 200). This lookup does not read the body.
-- **The same organisation's advisories** (since **v0.92.0**). After a clean 404
-  from the global database, the organisation's list of repository advisories
-  holds the id with a `published_at`. So an advisory published in a sibling
-  repository of the organisation passes. Only organisation owners and security
-  managers can read that list; anyone else gets 403 or 404, and the push stays
-  refused.
+  answers 200). This lookup checks only the status.
 - **A repository cited by its advisory URL** (since **v0.93.0**). When the
   pushed text cites the advisory as
-  `https://github.com/<owner>/<repo>/security/advisories/GHSA-…`, then, after
-  the same clean 404 from the global database, the guard asks that repository
-  for the advisory, and it counts when the answer has a `published_at`. So an
-  advisory published in another organisation can be cited.
+  `https://github.com/<owner>/<repo>/security/advisories/GHSA-…`, the guard
+  asks that repository for the advisory, and it counts when the answer names
+  the id with a `published_at`. So an advisory published in another
+  organisation can be cited.
+- **The same organisation's advisories** (since **v0.92.0**). The organisation's
+  list of repository advisories holds the id with a `published_at`, so an
+  advisory published in a sibling repository passes. Only organisation owners
+  and security managers can read that list; anyone else gets 403 or 404, and
+  the push stays refused.
 
-Since **v0.94.1**, the answers of the pushed repository and of the
-organisation count only when `published_at` is set, as a cited repository's
-already did (the state alone is not enough). The answer of the pushed
-repository or of a cited repository must also name the id that was asked for.
-The global database lookup checks only the status.
+The last two are asked only after a **clean 404** from the global database.
+Any other failure there (401, 403, rate limit, timeout) refuses the id without
+asking them.
 
 An answer the guard cannot read never counts as published: a 401, 403 or 404, a
 rate limit, a timeout, a body over 8 MiB, an unreadable body, or the 30-second
-deadline or the 10-request bound being reached. The guard then goes on to the
-next source, and the push is refused if no source shows the id as published. A
-draft advisory looks like a 404 to this check, so it is refused too. A bare id
-with no URL is judged only against the pushed repository, the global database
-and the organisation.
+deadline or the 10-request bound being reached. After an unread answer from the
+pushed repository, the guard still asks the global database. An unread cited
+repository does not stop the others from being asked. The push is refused if no
+source shows the id as published. A draft advisory looks like a 404 to this
+check, so it is refused too. A bare id with no URL is judged only against the
+pushed repository, the global database and the organisation.
 
-Three other cases are refused: more than 20 distinct ids in one push, a
-repository whose visibility cannot be read (it is treated as public), and a
-GitHub remote whose path does not read as `owner/repo`. A remote reached
-through an ssh-config alias that is not spelled `github.com-…` cannot be told
-from another host, so that push is not judged at all.
+Other cases are refused as well. Two of them apply to a private repository
+too: git cannot read what is being pushed, or a GitHub remote's path does not
+read as `owner/repo`. Also refused: more than 20 distinct ids in one push, and
+a repository whose visibility cannot be read (it is treated as public). A
+remote reached through an ssh-config alias that is not spelled `github.com-…`
+cannot be told from another host, so that push is not judged at all.
 
 ### When a push is refused
 
 The message lists the commit and the place for each id (for a file, a line of
-the commit's diff), never the id itself. There are three ways out:
+the commit's diff), never the id itself. The refusal for more than 20 ids
+gives only its reason. There are three ways out:
 
 - **Take the id out of every commit of the push.** Amend the commit, or rebase
   if it is an older one, then push again. A new commit that removes the id is
@@ -81,7 +82,9 @@ the commit's diff), never the id itself. There are three ways out:
 - **Publish the advisory first**, then push again.
 - **Cite the advisory by its full URL** when it is already published in another
   organisation: `https://github.com/<owner>/<repo>/security/advisories/GHSA-…`.
-  It passes when that repository answers with the id and a `published_at`.
+  It passes when the global database answers a clean 404 and that repository
+  answers with the id and a `published_at`. After a rate limit or a timeout,
+  push again later.
 
 The refusal also prints the single-command override that the project README
 documents; use it only when the id is deliberately in the push.
