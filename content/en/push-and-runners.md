@@ -19,6 +19,50 @@ it refuses any `core.hooksPath` (global, local, or the effective value, unset
 included) other than `~/.config/git/hooks`. `hookcheck` probes the guard with a
 stub `budgetgate` and flags a hook copy older than this change as STALE.
 
+## Pushing the id of an unpublished security advisory
+
+Since **v0.89.0**, `git-pre-push-guard` refuses a push to a public GitHub
+repository when the pushed text carries the id of a GitHub security advisory
+(`GHSA-…`) that is not published. The id of a draft advisory is embargoed:
+writing it in a commit message, a file, a tag, a path or a branch name would
+leak it. The guard reads the commits the remote does not hold yet, in their
+messages, diffs, tags, trees, paths and ref names (deleted refs too). A push to
+a private repository is not judged.
+
+An id passes when it reads as **published**, by any of these:
+
+- **The pushed repository's own advisory.** `GET /repos/{owner}/{repo}/security-advisories/{id}`
+  answers with that id and a `published_at` that is set.
+- **GitHub's global advisory database.** It holds the id (`GET /advisories/{id}`
+  answers 200). This lookup does not read the body.
+- **The same organisation's advisories** (since **v0.92.0**). After a clean 404
+  from the global database, the organisation's list of repository advisories
+  holds the id with a `published_at`. So an advisory published in a sibling
+  repository of the organisation passes. Only organisation owners and security
+  managers can read that list; anyone else gets 403 or 404, and the push stays
+  refused.
+- **A repository cited by its advisory URL** (since **v0.93.0**). When the
+  pushed text cites the advisory as
+  `https://github.com/<owner>/<repo>/security/advisories/GHSA-…`, the guard
+  asks that repository for the advisory, so an advisory published in another
+  organisation can be cited.
+
+Since **v0.94.1**, a repository or organisation answer counts only when
+`published_at` is set (the state alone is not enough), and a single-advisory
+answer must name the id that was asked for.
+
+An answer the guard cannot read is a refusal, not a pass: a 401, 403 or 404, a
+rate limit, a timeout, a body over 8 MiB, an unreadable body, or the 30-second
+deadline or the 10-request bound being reached. A draft advisory looks like a
+404 to this check, so it is refused too. A bare id with no URL is judged only
+against the pushed repository, the global database and the organisation.
+
+When the push is refused, the message lists the commit and the place for each
+id, never the id itself. Reword the text so it does not carry the id, or publish
+the advisory first and push again. The refusal also prints the single-command
+override that the project README documents; use it only when the id is
+deliberately in the push.
+
 ## Removing an offline runner through the API
 
 Since **v0.86.0**, `ghrunner remove --org O --id N [--name X]` deletes an
