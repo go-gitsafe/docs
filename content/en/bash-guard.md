@@ -59,6 +59,34 @@ already exists as a program, so an escape would only reopen the defect it was
 written for. Where the right way is already one command away, "allow it anyway"
 is not a missing feature.
 
+### A message file in a shared scratchpad {#msgfile}
+
+The `msgfile` rule (**v0.95.0**) has no variable either. Parallel agents of one
+session share a scratchpad directory. One wrote a commit message there, another
+ran `git commit -F` on the same file name, and the wrong text reached a public
+pull request. Nothing failed, so nothing looked wrong.
+
+The rule covers the options that read a message from a file, in `git` (`commit`,
+`tag`, `merge`, `notes`, `commit-tree`) and in the fleet tools that write to
+GitHub (`--body-file`, `--notes-file` and the like). It asks for three things:
+
+- **The right place.** A file directly in the root of a scratchpad is refused.
+  Write it under your own clone's `.git/`, or in a subdirectory only you use.
+- **An absolute, literal path.** A relative path, `~` or `$VAR` is refused, not
+  resolved.
+- **A plain command.** Behind a wrapper, or in a shell string, a function or a
+  subshell, a command that reads a message file is refused.
+
+```
+git commit -F /path/to/clone/.git/MSG     allowed
+git commit -F msg.txt                     refused: relative path
+timeout 60 git commit -F /path/to/MSG     refused: behind a wrapper
+timeout 60 git commit -m "fix the test"   allowed: no file is read
+```
+
+It prevents accidents; it does not stop someone who wants to get round it. The
+README lists what it does not follow.
+
 ## Judged against labelled command lines, not against opinion
 
 Two commands keep the guard honest, and both work on real command lines rather
