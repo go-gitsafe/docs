@@ -34,8 +34,10 @@ order:
 
 - **The pushed repository's own advisory.** `GET /repos/{owner}/{repo}/security-advisories/{id}`
   answers with that id and a `published_at` that is set.
-- **GitHub's global advisory database.** It holds the id (`GET /advisories/{id}`
-  answers 200). This lookup checks only the status.
+- **GitHub's global advisory database.** `GET /advisories/{id}` answers 200,
+  and, since **v0.99.1**, its body names that id and carries a `published_at`.
+  A 200 without both (another id, no `published_at`, a body that is not JSON)
+  is unread: the id is refused, and the last two sources are not asked.
 - **A repository cited by its advisory URL** (since **v0.93.0**). When the
   pushed text cites the advisory as
   `https://github.com/<owner>/<repo>/security/advisories/GHSA-…`, the guard
@@ -47,6 +49,10 @@ order:
   advisory published in a sibling repository passes. Only organisation owners
   and security managers can read that list; anyone else gets 403 or 404, and
   the push stays refused.
+
+Everywhere, a `published_at` counts only when it is an RFC 3339 date-time, as
+GitHub's schemas type it (since **v0.99.1**); a blank or any other text is no
+evidence.
 
 The last two are asked only after a **clean 404** from the global database.
 Any other failure there (401, 403, rate limit, timeout) refuses the id without
