@@ -64,6 +64,34 @@ way through.
 The full rules are in the
 [`gitsafe` README](https://github.com/go-gitsafe/gitsafe#the-release-gate-a-go-change-in-a-tagged-module-is-merged-with-a-tag-or-not-at-all).
 
+### When a job of `main` gets no runner
+
+Before tagging, `ghrelease` waits for the CI of the merge commit on the default
+branch. A job there can stay without a runner, although the same job already
+passed on the pull request for the very same files. Since **v0.102.0**,
+`ghrelease` accepts that earlier answer, without a waiver, when all of this
+holds:
+
+- the job never started on the default branch, in **any** attempt: GitHub
+  acquired no runner for it, it was skipped, or it has been queued for ten
+  minutes with no runner and no step. A job that did start is always judged on
+  its own result;
+- the commit is the merge of exactly one pull request, both have the same git
+  tree, and the pull request was up to date with its base;
+- the pull request's runs of the same workflow are green, and exactly one job
+  has that name on each side;
+- the log of the pull request's job proves which merge it tested;
+- the workflow contains only what is known to behave the same for a pull request
+  and for a push. Anything else is refused.
+
+If a condition fails, `ghrelease` prints `the pull request's CI does not stand
+in:` with the reason and does what it did before: it asks GitHub once to re-run
+the job, waits within `--wait-main`, and does not tag without a green answer.
+
+**What it cannot see.** A script or a third-party action that reads the GitHub
+event by itself, or a command that reads git refs or history, can behave
+differently on the two runs without the workflow showing it.
+
 ## The review gate
 
 Green checks measure correctness, never whether anyone other than the author
