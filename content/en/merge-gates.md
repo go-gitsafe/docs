@@ -64,6 +64,44 @@ way through.
 The full rules are in the
 [`gitsafe` README](https://github.com/go-gitsafe/gitsafe#the-release-gate-a-go-change-in-a-tagged-module-is-merged-with-a-tag-or-not-at-all).
 
+### When a job of `main` gets no runner
+
+Before tagging, `ghrelease` waits for the CI of the merge commit on the default
+branch. A job there can stay without a runner, although the same job already
+passed on the pull request for the very same files. Since **v0.102.0**,
+`ghrelease` accepts that earlier answer, without a waiver, when all of this
+holds:
+
+- the job never started on the default branch, in **any** attempt: GitHub
+  acquired no runner for it, it was skipped, or it has been queued for ten
+  minutes with no runner and no step. A job that did start is always judged on
+  its own result;
+- the commit is the merge of exactly one pull request, both have the same git
+  tree, and the pull request was up to date with its base;
+- the pull request's runs of the same workflow are green, and exactly one job
+  has that name on each side;
+- the log of the pull request's job proves which merge it tested;
+- the workflow contains only what is known to behave the same for a pull request
+  and for a push. Anything else is refused.
+
+If a condition fails, `ghrelease` prints `the pull request's CI does not stand
+in:` with the reason, in most cases, and does what it did before. A job still in
+the queue is waited for, within `--wait-main`. When the only jobs that are not
+green are ones GitHub acquired no runner for, `ghrelease` asks once for a re-run
+and waits for it. When another job really failed, it refuses at once.
+
+Every other job on the default branch must be green in all cases.
+
+**What it cannot see.** The two runs can differ without the workflow showing it:
+
+- a script or a third-party action reads the GitHub event by itself, or a
+  command reads git refs or history;
+- an action is used at a moving ref (`@v4`), which may have changed between the
+  two runs;
+- the workflow fetches the released repository's own code by a route the check
+  does not recognise, such as a `git clone` of its URL, a container image or a
+  former name of the repository.
+
 ## The review gate
 
 Green checks measure correctness, never whether anyone other than the author
