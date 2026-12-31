@@ -85,12 +85,22 @@ holds:
   and for a push. Anything else is refused.
 
 If a condition fails, `ghrelease` prints `the pull request's CI does not stand
-in:` with the reason and does what it did before: it asks GitHub once to re-run
-the job, waits within `--wait-main`, and does not tag without a green answer.
+in:` with the reason, in most cases, and does what it did before. A job still in
+the queue is waited for, within `--wait-main`. When the only jobs that are not
+green are ones GitHub acquired no runner for, `ghrelease` asks once for a re-run
+and waits for it. When another job really failed, it refuses at once.
 
-**What it cannot see.** A script or a third-party action that reads the GitHub
-event by itself, or a command that reads git refs or history, can behave
-differently on the two runs without the workflow showing it.
+Every other job on the default branch must be green in all cases.
+
+**What it cannot see.** The two runs can differ without the workflow showing it:
+
+- a script or a third-party action reads the GitHub event by itself, or a
+  command reads git refs or history;
+- an action is used at a moving ref (`@v4`), which may have changed between the
+  two runs;
+- the workflow fetches the released repository's own code by a route the check
+  does not recognise, such as a `git clone` of its URL, a container image or a
+  former name of the repository.
 
 ## The review gate
 
